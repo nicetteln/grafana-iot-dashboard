@@ -3,7 +3,10 @@
 #include <DHT.h>
 
 #define DHT_PIN  15
-#define DHT_TYPE DHT22   // DHT11 si le vrai capteur est un DHT11
+#define DHT_TYPE DHT22
+#define LED_PIN  4
+
+const float ALERT_TEMP_C = 30.0;
 
 const char* WIFI_SSID    = "Wokwi-GUEST";
 const char* WIFI_PASS    = "";
@@ -18,15 +21,27 @@ WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
 char topic[96];
 unsigned long lastSend = 0;
+bool alertOn = false;
+
+void blinkMs(unsigned long ms) {
+  unsigned long start = millis();
+  while (millis() - start < ms) {
+    digitalWrite(LED_PIN, !digitalRead(LED_PIN));
+    delay(150);
+  }
+  digitalWrite(LED_PIN, alertOn ? HIGH : LOW);
+}
 
 void connectWifi() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS, 6);
   Serial.print("WiFi");
   while (WiFi.status() != WL_CONNECTED) {
-    delay(250);
+    digitalWrite(LED_PIN, !digitalRead(LED_PIN));
+    delay(150);
     Serial.print(".");
   }
+  digitalWrite(LED_PIN, alertOn ? HIGH : LOW);
   Serial.println(" OK");
 }
 
@@ -40,13 +55,16 @@ void connectMqtt() {
     } else {
       Serial.print(" echec rc=");
       Serial.println(mqtt.state());
-      delay(2000);
+      blinkMs(2000);
     }
   }
+  digitalWrite(LED_PIN, alertOn ? HIGH : LOW);
 }
 
 void setup() {
   Serial.begin(115200);
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
   dht.begin();
   snprintf(topic, sizeof(topic), "%s/site/%s/climate", TOPIC_PREFIX, NODE_ID);
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
@@ -67,6 +85,8 @@ void loop() {
       Serial.println("Lecture DHT echouee");
       return;
     }
+    alertOn = (t > ALERT_TEMP_C);
+    digitalWrite(LED_PIN, alertOn ? HIGH : LOW);
     char payload[128];
     snprintf(payload, sizeof(payload),
              "{\"node\":\"%s\",\"temperature\":%.1f,\"humidity\":%.1f}",
