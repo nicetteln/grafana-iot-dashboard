@@ -105,11 +105,11 @@ def gauge(title, x, y, w, h, field, unit, st, mn, mx):
                  "showThresholdLabels": False, "orientation": "auto"})
 
 
-def timeseries(title, x, y, w, h, query, unit, st, mn=None, mx=None, extra=None, name="${__field.labels.node}"):
+def timeseries(title, x, y, w, h, query, unit, st, mn=None, mx=None, extra=None, name="${__field.labels.node}", points="never"):
     d = defaults(unit, st, mn, mx)
     d["color"] = {"mode": "palette-classic"}
     d["displayName"] = name
-    d["custom"] = {"lineWidth": 2, "fillOpacity": 10, "showPoints": "never",
+    d["custom"] = {"lineWidth": 2, "fillOpacity": 10, "showPoints": points,
                    "spanNulls": 120000, "thresholdsStyle": {"mode": "dashed"}}
     return base("timeseries", title, x, y, w, h, query, d,
                 {"legend": {"displayMode": "list", "placement": "bottom"},
@@ -163,13 +163,13 @@ from(bucket: "iot")
   |> filter(fn: (r) => r._measurement == "node_status" and r._field == "status")
   |> filter(fn: (r) => contains(value: r.node, set: ${node:json}))
   |> last()
-  |> keep(columns: ["_time", "_value", "node"])"""
+  |> map(fn: (r) => ({node: r.node, _time: r._time, _value: if r._value == "online" then 1.0 else 0.0}))"""
     smap = [{"type": "value", "options": {
-        "online": {"text": "EN LIGNE", "color": "green", "index": 0},
-        "offline": {"text": "HORS LIGNE", "color": "red", "index": 1}}}]
+        "1": {"text": "EN LIGNE", "color": "green", "index": 0},
+        "0": {"text": "HORS LIGNE", "color": "red", "index": 1}}}]
     panels.append(base("stat", "Statut des nœuds", 20, 0, 4, 6, status,
-                       defaults(None, [(None, "text")], mappings=smap),
-                       {"reduceOptions": reduce(fields="/^_value$/"), "colorMode": "background",
+                       defaults(None, [(None, "red"), (1, "green")], mappings=smap, dec=0),
+                       {"reduceOptions": reduce(), "colorMode": "background",
                         "graphMode": "none", "textMode": "value_and_name"}))
 
     # --- Ligne 2 : courbes -------------------------------------------------
@@ -220,7 +220,7 @@ from(bucket: "iot")
     panels.append(timeseries("Moyennes horaires (bucket iot_hourly)", 0, 22, 24, 8, hourly,
                              None, [(None, "green")],
                              extra={"timeFrom": "7d"},
-                             name="${__field.labels._field} ${__field.labels.node}"))
+                             name="${__field.labels._field} ${__field.labels.node}", points="always"))
 
     return {
         "uid": "ag5r3592aou0wf", "title": "IoT Climat", "tags": ["iot", "climat"],

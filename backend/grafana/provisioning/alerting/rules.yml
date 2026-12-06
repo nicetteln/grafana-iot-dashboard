@@ -1,0 +1,229 @@
+apiVersion: 1
+# Règles d'alerte du contrat d'interface, section 8.
+# Chaque règle est évaluée par nœud (étiquette "node").
+groups:
+  - orgId: 1
+    name: climat
+    folder: IoT
+    interval: 10s
+    rules:
+      - uid: iot-temp-critique
+        title: "Température critique"
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Température critique sur {{ $labels.node }}"
+          description: "Température hors de 16 à 30 °C depuis plus d'une minute (valeur : {{ $values.B }})."
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: influxdb-iot
+            model:
+              refId: A
+              datasource:
+                type: influxdb
+                uid: influxdb-iot
+              intervalMs: 1000
+              maxDataPoints: 43200
+              query: |
+                from(bucket: "iot")
+                  |> range(start: -5m)
+                  |> filter(fn: (r) => r._measurement == "climate" and r._field == "temperature")
+                  |> last()
+                  |> keep(columns: ["_time", "_value", "node"])
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: outside_range
+                    params: [16, 30]
+              datasource:
+                type: __expr__
+                uid: __expr__
+      - uid: iot-hum-critique
+        title: "Humidité critique"
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Humidité critique sur {{ $labels.node }}"
+          description: "Humidité hors de 30 à 70 % depuis plus d'une minute (valeur : {{ $values.B }})."
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: influxdb-iot
+            model:
+              refId: A
+              datasource:
+                type: influxdb
+                uid: influxdb-iot
+              intervalMs: 1000
+              maxDataPoints: 43200
+              query: |
+                from(bucket: "iot")
+                  |> range(start: -5m)
+                  |> filter(fn: (r) => r._measurement == "climate" and r._field == "humidity")
+                  |> last()
+                  |> keep(columns: ["_time", "_value", "node"])
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: outside_range
+                    params: [30, 70]
+              datasource:
+                type: __expr__
+                uid: __expr__
+      - uid: iot-noeud-hors-ligne
+        title: "Nœud hors ligne"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Nœud {{ $labels.node }} hors ligne"
+          description: "Dernier statut reçu : offline (message de dernière volonté ou arrêt propre)."
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: influxdb-iot
+            model:
+              refId: A
+              datasource:
+                type: influxdb
+                uid: influxdb-iot
+              intervalMs: 1000
+              maxDataPoints: 43200
+              query: |
+                from(bucket: "iot")
+                  |> range(start: -7d)
+                  |> filter(fn: (r) => r._measurement == "node_status" and r._field == "status")
+                  |> last()
+                  |> map(fn: (r) => ({node: r.node, _time: r._time, _value: if r._value == "offline" then 1.0 else 0.0}))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.5]
+              datasource:
+                type: __expr__
+                uid: __expr__
+      - uid: iot-noeud-silencieux
+        title: "Nœud sans données (secours)"
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aucune donnée de {{ $labels.node }} depuis plus de 30 s"
+          description: "Règle de secours du contrat : aucune mesure reçue depuis {{ $values.B }} secondes."
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: influxdb-iot
+            model:
+              refId: A
+              datasource:
+                type: influxdb
+                uid: influxdb-iot
+              intervalMs: 1000
+              maxDataPoints: 43200
+              query: |
+                from(bucket: "iot")
+                  |> range(start: -1d)
+                  |> filter(fn: (r) => r._measurement == "climate" and r._field == "temperature")
+                  |> last()
+                  |> map(fn: (r) => ({node: r.node, _time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              datasource:
+                type: __expr__
+                uid: __expr__
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [30]
+              datasource:
+                type: __expr__
+                uid: __expr__

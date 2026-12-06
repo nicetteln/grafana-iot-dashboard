@@ -364,13 +364,13 @@
             "type": "influxdb",
             "uid": "influxdb-iot"
           },
-          "query": "from(bucket: \"iot\")\n  |> range(start: -7d)\n  |> filter(fn: (r) => r._measurement == \"node_status\" and r._field == \"status\")\n  |> filter(fn: (r) => contains(value: r.node, set: ${node:json}))\n  |> last()\n  |> keep(columns: [\"_time\", \"_value\", \"node\"])"
+          "query": "from(bucket: \"iot\")\n  |> range(start: -7d)\n  |> filter(fn: (r) => r._measurement == \"node_status\" and r._field == \"status\")\n  |> filter(fn: (r) => contains(value: r.node, set: ${node:json}))\n  |> last()\n  |> map(fn: (r) => ({node: r.node, _time: r._time, _value: if r._value == \"online\" then 1.0 else 0.0}))"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": null,
-          "decimals": 1,
+          "decimals": 0,
           "color": {
             "mode": "thresholds"
           },
@@ -378,8 +378,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "text",
+                "color": "red",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
               }
             ]
           },
@@ -388,12 +392,12 @@
             {
               "type": "value",
               "options": {
-                "online": {
+                "1": {
                   "text": "EN LIGNE",
                   "color": "green",
                   "index": 0
                 },
-                "offline": {
+                "0": {
                   "text": "HORS LIGNE",
                   "color": "red",
                   "index": 1
@@ -410,7 +414,7 @@
           "calcs": [
             "lastNotNull"
           ],
-          "fields": "/^_value$/"
+          "fields": ""
         },
         "colorMode": "background",
         "graphMode": "none",
@@ -919,7 +923,7 @@
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 10,
-            "showPoints": "never",
+            "showPoints": "always",
             "spanNulls": 120000,
             "thresholdsStyle": {
               "mode": "dashed"
