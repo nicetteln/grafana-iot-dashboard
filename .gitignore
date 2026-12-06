@@ -5,3 +5,4 @@ __pycache__/
 backend/influxdb/data/
 backend/grafana/data/
 tools/.venv/
+firmware/**/include/secrets.h
