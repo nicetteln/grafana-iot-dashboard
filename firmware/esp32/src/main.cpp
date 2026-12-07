@@ -35,7 +35,7 @@ void connectMqtt() {
   snprintf(clientId, sizeof(clientId), "%s-%04x", NODE_ID, (unsigned)(esp_random() & 0xffff));
   Serial.print("MQTT...");
   // Derniere volonte : offline, QoS 1, retenu
-  if (mqtt.connect(clientId, NULL, NULL, topicStatus, 1, true, "offline")) {
+  if (mqtt.connect(clientId, MQTT_USER, MQTT_PASS, topicStatus, 1, true, "offline")) {
     mqtt.publish(topicStatus, "online", true);
     Serial.println(" OK");
   } else {
