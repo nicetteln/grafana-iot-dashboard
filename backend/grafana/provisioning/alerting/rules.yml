@@ -198,7 +198,7 @@ groups:
               maxDataPoints: 43200
               query: |
                 from(bucket: "iot")
-                  |> range(start: -1d)
+                  |> range(start: -5m)
                   |> filter(fn: (r) => r._measurement == "climate" and r._field == "temperature")
                   |> last()
                   |> map(fn: (r) => ({node: r.node, _time: r._time, _value: float(v: int(v: now()) - int(v: r._time)) / 1000000000.0}))
