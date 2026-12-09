@@ -3,10 +3,18 @@
 #include <PubSubClient.h>
 #include <DHT.h>
 #include "secrets.h"
+#include <driver/gpio.h>
 
+#define ALERT_LED 5
 #define NODE_ID  "esp32-1"
 #define DHT_PIN  4
 #define DHT_TYPE DHT11
+
+
+// Seuils du contrat (mêmes que les règles Grafana)
+const float T_MIN = 16, T_MAX = 30, H_MIN = 30, H_MAX = 70;
+const unsigned long CRIT_HOLD_MS = 60000;   // 1 minute, comme Grafana (0 = immédiat)
+unsigned long critSince = 0;
 
 const unsigned long PERIOD_MS = 5000;
 
@@ -48,6 +56,10 @@ void setup() {
   delay(1000);
   dht.begin();
 
+  pinMode(ALERT_LED, OUTPUT);
+  digitalWrite(ALERT_LED, LOW);
+  gpio_set_drive_capability((gpio_num_t)ALERT_LED, GPIO_DRIVE_CAP_0);  // courant minimal (~5 mA)
+
   snprintf(topicClimate, sizeof(topicClimate), "site/%s/climate", NODE_ID);
   snprintf(topicStatus, sizeof(topicStatus), "site/%s/status", NODE_ID);
 
@@ -72,6 +84,13 @@ void loop() {
       Serial.println("Lecture DHT echouee (rien publie)");
       return;
     }
+
+    bool critical = (t < T_MIN || t > T_MAX || h < H_MIN || h > H_MAX);
+    if (!critical) critSince = 0;
+    else if (critSince == 0) critSince = millis();
+    bool ledOn = critical && (millis() - critSince >= CRIT_HOLD_MS);
+    digitalWrite(ALERT_LED, ledOn ? HIGH : LOW);
+
     char payload[96];
     snprintf(payload, sizeof(payload),
              "{\"node\":\"%s\",\"temperature\":%.1f,\"humidity\":%.1f}",
